@@ -134,6 +134,7 @@ class BreezyClimate : public climate::Climate,
   size_t generate_frame_(uint8_t byte0, uint8_t byte1, uint8_t byte2, uint8_t byte3,
                          uint8_t extra_bits, uint16_t header_space, Encoding encoding,
                          uint16_t *out, size_t max_len);
+  size_t encode_temp_region_(uint8_t temp, State initial, uint16_t *out, size_t max_len);
   size_t generate_24c_frame_(uint8_t byte0, uint16_t header_space, Encoding byte0_encoding,
                              uint16_t *out, size_t max_len);
 

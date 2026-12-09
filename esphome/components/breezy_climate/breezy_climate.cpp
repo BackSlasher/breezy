@@ -480,21 +480,10 @@ size_t BreezyClimate::power_state_encode_(IRMode mode, IRFan fan, uint8_t temp,
                                           uint16_t *out, size_t max_len) {
   const char *code;
   if (!power_code_(mode, fan, &code)) return 0;
-  uint8_t tb = get_temp_byte_(temp);
-  if (tb == 0 && temp != 16) return 0;
+  if (get_temp_byte_(temp) == 0) return 0;
 
-  // Everything after the code region: temp byte + 8 zeros + tail, spelled by
-  // the Standard state machine seeded with the state the code symbols leave
-  // behind. Verified against every capture: this reproduces the remote's
-  // temp/tail spellings exactly (e.g. tail "11" comes out LS LM, never LL,
-  // because zeros preserve AfterLM).
-  uint8_t rest[24];
-  size_t rn = 0;
-  for (int i = 7; i >= 0; i--) rest[rn++] = (tb >> i) & 1;
-  for (int i = 0; i < 8; i++) rest[rn++] = 0;
-  const char *tail = (temp == 24) ? "000011" : "0000011";
-  for (const char *p = tail; *p; p++) rest[rn++] = *p - '0';
-
+  // Everything after the code region (temp byte + 8 zeros + tail) comes from
+  // encode_temp_region_, seeded with the state the code symbols leave behind.
   size_t pos = 0;
   for (int f = 0; f < 3; f++) {
     if (pos + 2 > max_len) return 0;
@@ -521,10 +510,50 @@ size_t BreezyClimate::power_state_encode_(IRMode mode, IRFan fan, uint8_t temp,
       p += 2;
       while (*p == ' ') p++;
     }
-    pos += encode_bits_(rest, rn, Encoding::Standard, out + pos, max_len - pos, st);
+    size_t n = encode_temp_region_(temp, st, out + pos, max_len - pos);
+    if (n == 0) return 0;
+    pos += n;
   }
   if (pos >= max_len) return 0;
   out[pos++] = TRAIL;
+  return pos;
+}
+
+// The temp byte + 8 zeros + tail, on the Standard machine seeded with the
+// state the preceding symbols left behind. This reproduces the remote's
+// temp/tail spellings exactly (e.g. tail "11" comes out LS LM, never LL,
+// because zeros preserve AfterLM).
+//
+// 24C cannot come out of the machine: it shares 0x78 with 25C and differs only
+// in SPELLING - the run of 1s is LS LM LS LM (never LL), paid for by a 6-bit
+// tail. The machine would spell 0x78 as 25C does and then trim the tail, a
+// frame 2 ticks short (PROTOCOL_IR.md 3.5). Until 2026-12-09 this region did
+// exactly that for power frames and for heat/med: a heat/med/24 wake landed
+// the unit at ~19C, and a heat/med 25->24 change was ignored. The remote's
+// cool/24 power frame (ir_commands.md) carries the same verbatim word as its
+// state frames, so the word is emitted verbatim here too.
+size_t BreezyClimate::encode_temp_region_(uint8_t temp, State initial, uint16_t *out,
+                                          size_t max_len) {
+  uint8_t tb = get_temp_byte_(temp);
+  if (tb == 0) return 0;
+  size_t pos = 0;
+  uint8_t bits[23];
+  size_t n = 0;
+  State st = initial;
+  if (temp == 24) {
+    static const uint16_t WORD_24C[16] = {
+        SS_MARK, SS_SPACE, LS_MARK, LS_SPACE, LM_MARK, LM_SPACE, LS_MARK, LS_SPACE,
+        LM_MARK, LM_SPACE, SS_MARK, SS_SPACE, SS_MARK, SS_SPACE, SS_MARK, SS_SPACE};
+    if (max_len < 16) return 0;
+    for (uint16_t t : WORD_24C) out[pos++] = t;
+    st = State::AfterLM;  // trailing zeros after LM keep AfterLM
+  } else {
+    for (int i = 7; i >= 0; i--) bits[n++] = (tb >> i) & 1;
+  }
+  for (int i = 0; i < 8; i++) bits[n++] = 0;
+  const char *tail = (temp == 24) ? "000011" : "0000011";
+  for (const char *p = tail; *p; p++) bits[n++] = *p - '0';
+  pos += encode_bits_(bits, n, Encoding::Standard, out + pos, max_len - pos, st);
   return pos;
 }
 
@@ -950,18 +979,9 @@ size_t BreezyClimate::ir_encode_(IRMode mode, uint8_t temp, IRFan fan, uint16_t 
   // capture. Emit the captured spelling verbatim: SS LS LM LS LM, then
   // the temp/zeros/tail region on the Standard machine seeded AfterLM.
   if (mode == IRMode::Heat && fan == IRFan::Med) {
-    uint8_t tb = get_temp_byte_(temp);
-    uint8_t rest[26];
-    size_t rn = 0;
-    rest[rn++] = 0;  // code bits 5-6 (0111100 = 5 long-ish symbols + two
-    rest[rn++] = 0;  // trailing zeros, spelled by the machine like the rest)
-    for (int i = 7; i >= 0; i--) rest[rn++] = (tb >> i) & 1;
-    for (int i = 0; i < 8; i++) rest[rn++] = 0;
-    const char *tail = (temp == 24) ? "000011" : "0000011";
-    for (const char *p = tail; *p; p++) rest[rn++] = *p - '0';
     size_t hm_pos = 0;
     for (int f = 0; f < 3; f++) {
-      if (hm_pos + 12 > max_len) return 0;
+      if (hm_pos + 16 > max_len) return 0;
       out[hm_pos++] = HEADER_MARK;
       out[hm_pos++] = (f == 0) ? HEADER_SPACE_HEAT : SEP_SPACE_HEAT;
       out[hm_pos++] = SS_MARK; out[hm_pos++] = SS_SPACE;
@@ -969,8 +989,12 @@ size_t BreezyClimate::ir_encode_(IRMode mode, uint8_t temp, IRFan fan, uint16_t 
       out[hm_pos++] = LM_MARK; out[hm_pos++] = LM_SPACE;
       out[hm_pos++] = LS_MARK; out[hm_pos++] = LS_SPACE;
       out[hm_pos++] = LM_MARK; out[hm_pos++] = LM_SPACE;
-      hm_pos += encode_bits_(rest, rn, Encoding::Standard, out + hm_pos,
-                             max_len - hm_pos, State::AfterLM);
+      // code bits 5-6 (0111100 = 5 long-ish symbols + two trailing zeros)
+      out[hm_pos++] = SS_MARK; out[hm_pos++] = SS_SPACE;
+      out[hm_pos++] = SS_MARK; out[hm_pos++] = SS_SPACE;
+      size_t n = encode_temp_region_(temp, State::AfterLM, out + hm_pos, max_len - hm_pos);
+      if (n == 0) return 0;
+      hm_pos += n;
     }
     if (hm_pos >= max_len) return 0;
     out[hm_pos++] = TRAIL;
