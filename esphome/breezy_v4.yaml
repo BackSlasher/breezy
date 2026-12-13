@@ -136,6 +136,14 @@ remote_transmitter:
   id: ir_tx
   pin: GPIO4
   carrier_duty_percent: 100%
+  # Non-blocking: perform() hands the frame to RMT and returns while it is
+  # still on the wire, so loop() (and the bus decode it services) is not
+  # stalled for the ~200ms a frame lasts. Nothing in breezy_climate needs the
+  # frame finished when perform() returns: frames are >=2s apart, a new
+  # transmit waits out one still in flight, and confirmation comes from the
+  # SPI read-back seconds later. Set explicitly because ESPHome warns when it
+  # is left to the (identical) default.
+  non_blocking: true
 
 climate:
   - platform: breezy_climate
