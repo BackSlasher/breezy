@@ -127,8 +127,6 @@ text_sensor:
       name: "Reset Reason"
       entity_category: diagnostic
 
-# Thermostat entity for Home Assistant. Reads real state from the SPI taps
-# above and sends IR through the GPIO4 transistor stage.
 # IR transmit via the RMT peripheral. Carrier is disabled (baseband protocol);
 # a "mark" drives GPIO4 high, turning the transistor on and pulling the IR line
 # low, which is the correct active-low mark.
@@ -145,6 +143,8 @@ remote_transmitter:
   # is left to the (identical) default.
   non_blocking: true
 
+# Thermostat entity for Home Assistant. Reads real state from the SPI taps
+# above and sends IR through the GPIO4 transistor stage.
 climate:
   - platform: breezy_climate
     name: "Breezy"
