@@ -50,7 +50,7 @@ bare traces; v3's in-path 100R/100pF on CLK removed. Also fixes a math nit: 100R
 a ~16MHz corner, not the ~1.6MHz claimed in the v3 requirements.
 
 ### F8. v3 IR TX failure was probably firmware polarity, not hardware (medium-high; the mismatch itself is certain)
-The proven-working Arduino sketch (`arduino/ac_ir.ino`) idles the line HIGH and sends
+The proven-working Arduino sketch (`ac_ir.ino`) idles the line HIGH and sends
 marks as LOW. The ESPHome `send_ir_raw` lambda in `esphome/breezy_v2.yaml` does the exact
 inverse (idle LOW, mark HIGH) through a non-inverting shifter — consistent with "backlight
 wakes but commands not accepted". v4's transistor stage inverts, so the existing lambda

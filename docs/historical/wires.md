@@ -53,7 +53,7 @@ The diode path (D3) did not work - possibly due to voltage drop or timing issues
 
 ### Arduino Sketch
 
-Located at: `rpi:~/ac_ir/ac_ir.ino` and `arduino/ac_ir.ino`
+The `ac_ir.ino` sketch (retired; not in this repository).
 
 Commands via serial (115200 baud):
 - `t` - Test toggle (100ms pulse)

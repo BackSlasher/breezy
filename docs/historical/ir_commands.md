@@ -319,70 +319,17 @@ Always 0x00 in all captured packets.
 2973,2880,986,946,973,1906,1946,1906,973,1000,1906,933,986,946,973,946,973,946,986,1906,1946,933,986,1906,1960,920,986,986,933,946,973,946,973,946,973,960,973,946,973,986,946,946,973,946,986,946,973,946,986,946,973,946,973,946,986,946,973,1906,1960,946,2946,2880,973,946,986,1906,1946,1893,986,946,1946,946,960,960,973,946,986,946,973,1906,1946,946,973,1906,1960,933,973,960,973,946,973,946,986,946,973,946,986,946,973,946,973,946,986,946,973,946,973,960,973,946,973,946,986,946,973,946,973,1920,1946,946,2946,2866,986,946,973,1906,1946,1906,973,946,1946,946,973,946,986,946,973,946,973,1906,1946,946,973,1906,1960,933,973,946,986,946,973,946,973,946,986,946,973,946,986,946,973,946,973,946,986,946,973,946,973,946,986,946,973,946,973,946,986,1906,1946,946,3986,65535
 ```
 
-## Byte-Based Generation (v9 Algorithm)
+## Generating and Sending Commands
 
-Commands can be generated from 4 bytes using the v9 algorithm. This is implemented in:
-- `test_gen.py` (Python, for testing)
-- `breezy.ino` (Arduino, `generateIRTimings()`)
+Command generation is implemented in the ESPHome `breezy_climate` component
+(`esphome/components/breezy_climate/breezy_climate.cpp`, `ir_encode_()`); the
+spelling rules it follows are specified in `PROTOCOL_IR.md` §3. The receiver
+matches commands by symbol spelling, so a byte-level generator that gets the
+bits right but the spelling wrong is silently ignored.
 
-### Sending via Breezy HTTP API
-
-```bash
-# Send by bytes (uses v9 generation)
-curl -X POST "http://breezy/remote?b0=1E&b1=0D&b2=00&b3=D8"
-
-# Send raw timings (bypasses generation)
-curl -X POST http://breezy/remote/raw -d "3026,2840,1026,893,..."
-```
-
-### Protocol Details
-
-**Byte 3 determines frame structure:**
-| Byte 3 | Mode | Bits/Frame | LL Encoding |
-|--------|------|------------|-------------|
-| 0xD8   | heat | 29         | isolated-1-0-1 pattern |
-| 0x60   | cool | 31         | middle of 3+ consecutive 1s |
-| 0x30   | cool | 30         | middle of 3+ consecutive 1s |
-| 0x98   | cool | 30         | middle of 3+ consecutive 1s |
-
-**Encoding types:**
-- SS: 1026µs mark, 893µs space (0-bit)
-- LS: 1026µs mark, 1866µs space (1-bit, first in alternation)
-- LM: 2000µs mark, 893µs space (1-bit, second in alternation)
-- LL: 2000µs mark, 1853µs space (1-bit, special pattern)
-
-**Working commands (byte3=0xD8 heat, byte3=0x60 cool):**
-- Heat mode: All 0xD8 commands work
-- Cool mode: Only 0x60 commands verified working
-- 0x30/0x98 commands: Encoding matches captures but don't work (unknown reason)
-
-## Sending Commands
-
-### Python Example (on RPi)
-
-```python
-import serial
-import time
-
-# Example: Cool 27°C Low Fan
-TIMINGS_27C_COOL_LOW = "3040,2813,1026,906,..."  # Full timing string
-
-ser = serial.Serial("/dev/ttyACM2", 115200, timeout=2)
-time.sleep(2)  # Wait for Arduino reset
-ser.readline()  # Discard ready message
-
-# Switch to direct mode (REQUIRED)
-ser.write(b"d\n")
-time.sleep(0.2)
-ser.readline()
-
-# Send command
-ser.write((TIMINGS_27C_COOL_LOW + "\n").encode())
-time.sleep(1.5)
-print(ser.readline().decode().strip())  # "Sent N timings"
-
-ser.close()
-```
+Any timing list from this file can be replayed verbatim through the
+component's `send_ir_raw` API service (`timings: [...]`, microseconds,
+alternating mark/space).
 
 ## Capturing New Commands
 

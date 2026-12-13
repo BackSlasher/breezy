@@ -34,6 +34,5 @@ actually reached, and published close to unedited. Do not build on them:
 | file | what it is |
 |------|-----------|
 | [`historical/protocol_dump.md`](historical/protocol_dump.md) | the original bus reverse engineering, through the splitter. Its byte-2 field map was right on the first try and got re-derived the hard way months later |
-| [`historical/IR_ENCODING.md`](historical/IR_ENCODING.md) | the first symbol-grammar write-up. Its power-frame section is superseded by `PROTOCOL_IR.md` §5 |
 | [`historical/ir_commands.md`](historical/ir_commands.md) | the IR lab notebook: verified byte tables, raw captures, and a running record of what got retracted |
 | [`historical/wires.md`](historical/wires.md) | wire colours mapped to signals, from the bench rig (extension cables, Bus Pirate hookup) |

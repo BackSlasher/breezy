@@ -765,7 +765,7 @@ IRMode BreezyClimate::climate_mode_to_ir_mode_(climate::ClimateMode mode) {
   }
 }
 
-// IR Encoding implementation (ported from ir_encoder.cpp)
+// IR encoding: command bytes -> remote-matched pulse timings (PROTOCOL_IR.md)
 
 uint8_t BreezyClimate::get_byte0_(IRMode mode, IRFan fan) {
   uint8_t fan_idx = static_cast<uint8_t>(fan);
